@@ -1,5 +1,46 @@
 import MLX
 
+/// Row-wise lookup for an affine-int8 embedding matrix.
+public struct AffineEmbedding {
+  public let weight: MLXArray
+  public let scales: MLXArray
+  public let quantizationBiases: MLXArray?
+  public let logicalOutputWidth: Int
+  public let groupSize: Int
+  public let bits: Int
+
+  public init(
+    weight: MLXArray,
+    scales: MLXArray,
+    quantizationBiases: MLXArray?,
+    logicalOutputWidth: Int,
+    groupSize: Int,
+    bits: Int
+  ) {
+    self.weight = weight
+    self.scales = scales
+    self.quantizationBiases = quantizationBiases
+    self.logicalOutputWidth = logicalOutputWidth
+    self.groupSize = groupSize
+    self.bits = bits
+  }
+
+  public func callAsFunction(_ indices: MLXArray) -> MLXArray {
+    let flattened = indices.flattened()
+    let selectedBiases = quantizationBiases.map { $0[flattened] }
+    let rows = MLX.dequantized(
+      weight[flattened],
+      scales: scales[flattened],
+      biases: selectedBiases,
+      groupSize: groupSize,
+      bits: bits,
+      mode: .affine
+    )
+    let logicalRows = rows[.ellipsis, 0..<logicalOutputWidth]
+    return logicalRows.reshaped(indices.shape + [logicalOutputWidth])
+  }
+}
+
 /// An MLX affine-int8 matrix multiplication with optional logical-width padding.
 public final class AffineLinear {
   public let weight: MLXArray
@@ -101,6 +142,42 @@ public struct BoltzWeightStore {
       linearBias: artifact.arrays["\(prefix).bias"],
       logicalInputWidth: logicalShape[1],
       physicalInputWidth: physicalShape[1],
+      groupSize: quantization.groupSize,
+      bits: quantization.bits
+    )
+  }
+
+  public func embedding(_ prefix: String) throws -> AffineEmbedding {
+    let weightName = "\(prefix).weight"
+    let scalesName = "\(prefix).scales"
+    guard let weight = artifact.arrays[weightName] else {
+      throw BoltzError.missingTensor(weightName)
+    }
+    guard let scales = artifact.arrays[scalesName] else {
+      throw BoltzError.missingTensor(scalesName)
+    }
+    guard let spec = artifact.manifest.tensors.first(where: { $0.name == weightName }) else {
+      throw BoltzError.missingTensor(weightName)
+    }
+    guard let logicalShape = spec.logicalShape else {
+      throw BoltzError.tensorShapeMismatch(
+        name: weightName,
+        expected: [2],
+        actual: spec.shape
+      )
+    }
+    guard let quantization = artifact.manifest.quantization else {
+      throw BoltzError.tensorDTypeMismatch(
+        name: weightName,
+        expected: "affine-int8",
+        actual: spec.dtype
+      )
+    }
+    return AffineEmbedding(
+      weight: weight,
+      scales: scales,
+      quantizationBiases: artifact.arrays["\(prefix).biases"],
+      logicalOutputWidth: logicalShape[1],
       groupSize: quantization.groupSize,
       bits: quantization.bits
     )

@@ -4,6 +4,31 @@ import XCTest
 @testable import BoltzMLX
 
 final class PrimitiveParityTests: XCTestCase {
+  func testAffineEmbeddingDequantizesOnlySelectedRows() throws {
+    let physicalWeight = MLXArray(
+      (0..<128).map(Float.init),
+      [2, 64]
+    )
+    let (weight, scales, biases) = MLX.quantized(
+      physicalWeight,
+      groupSize: 64,
+      bits: 8,
+      mode: .affine
+    )
+    let embedding = AffineEmbedding(
+      weight: weight,
+      scales: scales,
+      quantizationBiases: biases,
+      logicalOutputWidth: 3,
+      groupSize: 64,
+      bits: 8
+    )
+
+    let output = embedding(MLXArray([1, 0], [2]))
+
+    assertClose(output, [64, 65, 66, 0, 1, 2], absoluteTolerance: 0.3)
+  }
+
   func testAffineLinearPadsAOneChannelInput() throws {
     var values = Array(repeating: Float(0), count: 2 * 64)
     values[0] = 2
