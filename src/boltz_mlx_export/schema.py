@@ -36,6 +36,8 @@ class TensorSpec:
     shape: tuple[int, ...]
     dtype: str
     shard: str = "model.safetensors"
+    logical_shape: tuple[int, ...] | None = None
+    physical_shape: tuple[int, ...] | None = None
 
     @classmethod
     def from_dict(cls, value: dict[str, Any]) -> TensorSpec:
@@ -45,6 +47,16 @@ class TensorSpec:
             shape=tuple(int(dimension) for dimension in value["shape"]),
             dtype=str(value["dtype"]),
             shard=str(value.get("shard", "model.safetensors")),
+            logical_shape=(
+                tuple(int(dimension) for dimension in value["logical_shape"])
+                if value.get("logical_shape") is not None
+                else None
+            ),
+            physical_shape=(
+                tuple(int(dimension) for dimension in value["physical_shape"])
+                if value.get("physical_shape") is not None
+                else None
+            ),
         )
 
 

@@ -14,7 +14,7 @@
 - Pin MLX Swift exactly to `0.31.6`.
 - Deploy to iOS 17 or newer; validate on iPhone 15 Pro/A17 Pro.
 - Run learned inference only in MLX Swift; Python/PyTorch are offline tools.
-- Quantize all eligible Linear and Embedding matrices using affine `bits=8`, `group_size=64`; fail rather than silently skip an eligible incompatible matrix.
+- Quantize all eligible Linear and Embedding matrices using affine `bits=8`, `group_size=64`; zero-pad incompatible input widths and record logical/physical dimensions rather than silently skipping them.
 - Keep confidence, affinity, B-factor, potentials, training, and on-device preprocessing out of scope.
 - Process one complex and one diffusion sample at a time on iOS.
 
@@ -118,9 +118,10 @@ def test_structure_selection_excludes_confidence():
     selected = select_structure_state_dict(state)
     assert set(selected) == {"s_init.weight", "structure_module.score_model.out.weight"}
 
-def test_incompatible_linear_fails():
-    with pytest.raises(QuantizationShapeError, match="divisible by 64"):
-        quantize_affine_int8(np.ones((8, 65), dtype=np.float16))
+def test_short_linear_is_zero_padded():
+    quantized = quantize_affine_int8(np.ones((8, 1), dtype=np.float16))
+    assert quantized.logical_input_width == 1
+    assert quantized.physical_input_width == 64
 ```
 
 - [ ] **Step 2: Run tests and verify failure**
@@ -131,7 +132,7 @@ Expected: imports fail for missing exporter functions.
 
 - [ ] **Step 3: Implement strict selection, naming, sharding, hashing, and quantization**
 
-Use `mlx.core.quantize(mx.array(weight), group_size=64, bits=8, mode="affine")`. For a stable name such as `trunk.s_init`, save packed weight as `trunk.s_init.weight`, scales as `trunk.s_init.scales`, affine biases as `trunk.s_init.biases`, and an optional original Linear bias as `trunk.s_init.linear_bias`. Store unquantized parameters under their stable Swift names.
+Pad eligible matrices with zero columns to a multiple of 64, then use `mlx.core.quantize(mx.array(weight), group_size=64, bits=8, mode="affine")`. For a stable name such as `trunk.s_init`, save packed weight as `trunk.s_init.weight`, scales as `trunk.s_init.scales`, affine biases as `trunk.s_init.biases`, and an optional original Linear bias as `trunk.s_init.linear_bias`. Store logical and physical input widths in the manifest and keep unquantized non-matrix parameters under their stable Swift names.
 
 - [ ] **Step 4: Add a synthetic checkpoint integration test**
 

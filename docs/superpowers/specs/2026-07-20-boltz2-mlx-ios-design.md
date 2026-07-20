@@ -91,12 +91,13 @@ The Python exporter performs these steps:
 2. Select only parameters required by the structure path.
 3. Rename PyTorch keys to the stable Swift module schema and transpose matrices where MLX layout requires it.
 4. Save a float16 reference artifact.
-5. Quantize every eligible Linear and Embedding weight using MLX affine quantization with `bits=8` and `group_size=64`.
+5. Zero-pad matrix input dimensions to a multiple of 64 where required, recording logical and physical dimensions in the manifest.
+6. Quantize every eligible Linear and Embedding weight using MLX affine quantization with `bits=8` and `group_size=64`.
 6. Store packed weights, scales, biases, original shapes, and per-tensor quantization settings in sharded SafeTensors files.
 
 Non-matrix parameters, normalization parameters, scalar schedules, and coordinate constants remain float16 or float32 as appropriate. This is still an int8 weight-only model: every operation supported by MLX quantized matrix multiplication uses int8-packed weights, while parameters for operations that are not matrix multiplication retain their required dtype.
 
-The exporter fails if an eligible matrix's input dimension is not divisible by 64. Such a failure requires an explicit schema update; it never silently leaves an eligible layer unquantized.
+The Swift quantized layer pads its input to the recorded physical dimension before matrix multiplication. This allows narrow learned projections, including the one-channel bond projection, to remain int8. The exporter never silently leaves an eligible layer unquantized.
 
 ## Numerical and quality validation
 
