@@ -204,8 +204,8 @@ git commit -m "feat: export Boltz features and parity fixtures"
 - Create: `Sources/BoltzMLX/Artifact/FeatureBundle.swift`
 - Create: `Sources/BoltzMLX/BoltzError.swift`
 - Create: `Sources/BoltzMLX/BoltzTypes.swift`
-- Test: `Tests/BoltzMLXTests/ArtifactTests.swift`
-- Fixture: `Tests/BoltzMLXTests/Fixtures/artifact-v1/`
+- Test: `tests/BoltzMLXTests/ArtifactTests.swift`
+- Fixture: `tests/BoltzMLXTests/Fixtures/artifact-v1/`
 
 **Interfaces:**
 - Produces: `BoltzArtifact.load(from:)`, `FeatureBundle.load(from:)`, `BoltzPredictionOptions`, `BoltzInputLimits`, `BoltzStructure`, and typed `BoltzError`.
@@ -228,14 +228,14 @@ Use MLX `loadArrays(url:)`/`loadArraysAndMetadata(url:)`, compare every loaded a
 
 - [ ] **Step 3: Resolve and run Swift tests**
 
-Run: `xcodebuild test -scheme BoltzMLX-Package -destination 'platform=macOS'`
+Run: `xcodebuild test -scheme BoltzMLX -destination 'platform=macOS,arch=arm64' -skipPackagePluginValidation`
 
 Expected: artifact tests pass and MLX Metal resources link.
 
 - [ ] **Step 4: Commit**
 
 ```bash
-git add Package.swift Sources/BoltzMLX Tests/BoltzMLXTests
+git add Package.swift Package.resolved Sources/BoltzMLX tests/BoltzMLXTests
 git commit -m "feat: add MLX Swift artifact loader"
 ```
 
@@ -249,8 +249,8 @@ git commit -m "feat: add MLX Swift artifact loader"
 - Create: `Sources/BoltzMLX/Layers/OuterProductMean.swift`
 - Create: `Sources/BoltzMLX/Layers/PairWeightedAveraging.swift`
 - Create: `Sources/BoltzMLX/Layers/TensorOps.swift`
-- Test: `Tests/BoltzMLXTests/PrimitiveParityTests.swift`
-- Fixture: `Tests/BoltzMLXTests/Fixtures/primitives/`
+- Test: `tests/BoltzMLXTests/PrimitiveParityTests.swift`
+- Fixture: `tests/BoltzMLXTests/Fixtures/primitives/`
 
 **Interfaces:**
 - `AffineLinear` loads packed weights/scales/biases and calls `quantizedMM(x, packedWeight, scales: scales, biases: affineBiases, transpose: true, groupSize: 64, bits: 8, mode: .affine)` before adding the optional Linear bias.
@@ -258,7 +258,7 @@ git commit -m "feat: add MLX Swift artifact loader"
 
 - [ ] **Step 1: Generate small deterministic PyTorch fixtures**
 
-Run: `python3.12 -m boltz_mlx_export make-fixtures --suite primitives --output Tests/BoltzMLXTests/Fixtures/primitives`
+Run: `python3.12 -m boltz_mlx_export make-fixtures --checkpoint "$BOLTZ_CHECKPOINT" --features "$BOLTZ_FEATURES" --output tests/BoltzMLXTests/Fixtures/primitives`
 
 Expected: SafeTensors and metadata appear for every primitive.
 
@@ -272,12 +272,12 @@ Port equations directly from the pinned PyTorch files. Keep einsum labels and re
 
 - [ ] **Step 4: Run parity tests and commit**
 
-Run: `xcodebuild test -scheme BoltzMLX-Package -destination 'platform=macOS' -only-testing:BoltzMLXTests/PrimitiveParityTests`
+Run: `xcodebuild test -scheme BoltzMLX -destination 'platform=macOS,arch=arm64' -skipPackagePluginValidation -only-testing:BoltzMLXTests/PrimitiveParityTests`
 
 Expected: all float fixtures pass; quantized fixtures meet their declared tolerances.
 
 ```bash
-git add Sources/BoltzMLX/Layers Tests/BoltzMLXTests
+git add Sources/BoltzMLX/Layers tests/BoltzMLXTests
 git commit -m "feat: port Boltz tensor primitives to MLX Swift"
 ```
 
@@ -291,7 +291,7 @@ git commit -m "feat: port Boltz tensor primitives to MLX Swift"
 - Create: `Sources/BoltzMLX/Trunk/MSAModule.swift`
 - Create: `Sources/BoltzMLX/Trunk/Pairformer.swift`
 - Create: `Sources/BoltzMLX/Trunk/BoltzTrunk.swift`
-- Test: `Tests/BoltzMLXTests/TrunkParityTests.swift`
+- Test: `tests/BoltzMLXTests/TrunkParityTests.swift`
 
 **Interfaces:**
 - `BoltzTrunk.callAsFunction(features:recyclingSteps:) -> TrunkOutput` returns `s`, `z`, `sInputs`, and relative position encoding.
@@ -311,12 +311,12 @@ Do not port `torch.compile` or custom CUDA kernel branches. Use the upstream non
 
 - [ ] **Step 4: Run tests, measure peak memory, and commit**
 
-Run: `xcodebuild test -scheme BoltzMLX-Package -destination 'platform=macOS' -only-testing:BoltzMLXTests/TrunkParityTests`
+Run: `xcodebuild test -scheme BoltzMLX -destination 'platform=macOS,arch=arm64' -skipPackagePluginValidation -only-testing:BoltzMLXTests/TrunkParityTests`
 
 Expected: every recorded boundary passes its fixture tolerance.
 
 ```bash
-git add Sources/BoltzMLX/Trunk Tests/BoltzMLXTests
+git add Sources/BoltzMLX/Trunk tests/BoltzMLXTests
 git commit -m "feat: port the Boltz-2 trunk to MLX Swift"
 ```
 
@@ -330,8 +330,8 @@ git commit -m "feat: port the Boltz-2 trunk to MLX Swift"
 - Create: `Sources/BoltzMLX/Diffusion/AtomDecoder.swift`
 - Create: `Sources/BoltzMLX/Diffusion/DiffusionScoreModel.swift`
 - Create: `Sources/BoltzMLX/Diffusion/AtomDiffusion.swift`
-- Test: `Tests/BoltzMLXTests/DiffusionParityTests.swift`
-- Test: `Tests/BoltzMLXTests/SamplerParityTests.swift`
+- Test: `tests/BoltzMLXTests/DiffusionParityTests.swift`
+- Test: `tests/BoltzMLXTests/SamplerParityTests.swift`
 
 **Interfaces:**
 - `DiffusionConditioning` returns the six arrays consumed by the score model.
@@ -352,12 +352,12 @@ Preserve upstream float32 regions for coordinates, noise scaling, and schedule a
 
 - [ ] **Step 4: Run parity tests and commit**
 
-Run: `xcodebuild test -scheme BoltzMLX-Package -destination 'platform=macOS' -only-testing:BoltzMLXTests/DiffusionParityTests -only-testing:BoltzMLXTests/SamplerParityTests`
+Run: `xcodebuild test -scheme BoltzMLX -destination 'platform=macOS,arch=arm64' -skipPackagePluginValidation -only-testing:BoltzMLXTests/DiffusionParityTests -only-testing:BoltzMLXTests/SamplerParityTests`
 
 Expected: all deterministic fixture comparisons pass.
 
 ```bash
-git add Sources/BoltzMLX/Diffusion Tests/BoltzMLXTests
+git add Sources/BoltzMLX/Diffusion tests/BoltzMLXTests
 git commit -m "feat: port Boltz-2 diffusion sampling to MLX Swift"
 ```
 
@@ -367,7 +367,7 @@ git commit -m "feat: port Boltz-2 diffusion sampling to MLX Swift"
 - Create: `Sources/BoltzMLX/BoltzPredictor.swift`
 - Create: `Sources/BoltzMLX/MemoryPlanner.swift`
 - Create: `Sources/BoltzMLXCLI/main.swift`
-- Test: `Tests/BoltzMLXTests/PredictorTests.swift`
+- Test: `tests/BoltzMLXTests/PredictorTests.swift`
 - Modify: `Package.swift`
 
 **Interfaces:**
@@ -388,16 +388,16 @@ Exit `2` for usage, `3` for artifact/schema errors, `4` for input limits, and `5
 
 - [ ] **Step 4: Run tests and a tiny CLI fixture**
 
-Run: `xcodebuild test -scheme BoltzMLX-Package -destination 'platform=macOS'`
+Run: `xcodebuild test -scheme BoltzMLX -destination 'platform=macOS,arch=arm64' -skipPackagePluginValidation`
 
-Run: `swift run BoltzMLXCLI predict --model Tests/BoltzMLXTests/Fixtures/model-tiny --features Tests/BoltzMLXTests/Fixtures/features-tiny --output /tmp/boltz-mlx-prediction.safetensors`
+Run: `swift run BoltzMLXCLI predict --model tests/BoltzMLXTests/Fixtures/model-tiny --features tests/BoltzMLXTests/Fixtures/features-tiny --output /tmp/boltz-mlx-prediction.safetensors`
 
 Expected: command exits zero and writes coordinates plus metadata.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add Package.swift Sources/BoltzMLX Sources/BoltzMLXCLI Tests/BoltzMLXTests
+git add Package.swift Sources/BoltzMLX Sources/BoltzMLXCLI tests/BoltzMLXTests
 git commit -m "feat: add native Boltz MLX predictor and CLI"
 ```
 
