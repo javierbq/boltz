@@ -7,6 +7,7 @@ public enum BoltzError: Error, Equatable, LocalizedError, Sendable {
   case unsupportedSchema(found: Int, supported: Int)
   case wrongArtifactKind(expected: String, found: String)
   case tensorNameMismatch(shard: String, missing: [String], unexpected: [String])
+  case missingTensor(String)
   case tensorShapeMismatch(name: String, expected: [Int], actual: [Int])
   case tensorDTypeMismatch(name: String, expected: String, actual: String)
   case tensorLoadFailure(file: String, reason: String)
@@ -24,6 +25,8 @@ public enum BoltzError: Error, Equatable, LocalizedError, Sendable {
       "Expected a \(expected) artifact, found \(found)"
     case .tensorNameMismatch(let shard, let missing, let unexpected):
       "Tensor names in \(shard) differ from the manifest; missing=\(missing), unexpected=\(unexpected)"
+    case .missingTensor(let name):
+      "Required model tensor is missing: \(name)"
     case .tensorShapeMismatch(let name, let expected, let actual):
       "Tensor \(name) has shape \(actual), expected \(expected)"
     case .tensorDTypeMismatch(let name, let expected, let actual):
