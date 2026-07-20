@@ -3,10 +3,10 @@ import MLX
 /// PyTorch-compatible feature-last layer normalization with learned affine terms.
 public struct BoltzLayerNorm {
   public let weight: MLXArray
-  public let bias: MLXArray
+  public let bias: MLXArray?
   public let epsilon: Float
 
-  public init(weight: MLXArray, bias: MLXArray, epsilon: Float = 1e-5) {
+  public init(weight: MLXArray, bias: MLXArray?, epsilon: Float = 1e-5) {
     self.weight = weight
     self.bias = bias
     self.epsilon = epsilon
@@ -16,8 +16,19 @@ public struct BoltzLayerNorm {
     let mean = input.mean(axis: -1, keepDims: true)
     let centered = input - mean
     let variance = (centered * centered).mean(axis: -1, keepDims: true)
-    return centered * MLX.rsqrt(variance + epsilon) * weight + bias
+    var output = centered * MLX.rsqrt(variance + epsilon) * weight
+    if let bias {
+      output = output + bias
+    }
+    return output
   }
+}
+
+func layerNormalized(_ input: MLXArray, epsilon: Float = 1e-5) -> MLXArray {
+  let mean = input.mean(axis: -1, keepDims: true)
+  let centered = input - mean
+  let variance = (centered * centered).mean(axis: -1, keepDims: true)
+  return centered * MLX.rsqrt(variance + epsilon)
 }
 
 func attentionWithPairBias(

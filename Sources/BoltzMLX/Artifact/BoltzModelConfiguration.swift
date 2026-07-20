@@ -85,6 +85,8 @@ public struct DiffusionProcessConfiguration: Codable, Sendable, Equatable {
   public let gammaMin: Float
   public let noiseScale: Float
   public let stepScale: Float
+  public let coordinateAugmentation: Bool?
+  public let alignmentReverseDiff: Bool?
 
   private enum CodingKeys: String, CodingKey {
     case numSamplingSteps = "num_sampling_steps"
@@ -96,6 +98,8 @@ public struct DiffusionProcessConfiguration: Codable, Sendable, Equatable {
     case gammaMin = "gamma_min"
     case noiseScale = "noise_scale"
     case stepScale = "step_scale"
+    case coordinateAugmentation = "coordinate_augmentation"
+    case alignmentReverseDiff = "alignment_reverse_diff"
   }
 }
 
