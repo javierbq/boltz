@@ -4,11 +4,20 @@ import MLX
 /// A validated model artifact and all arrays declared by its manifest.
 public struct BoltzArtifact {
   public let manifest: ArtifactManifest
+  public let configuration: BoltzModelConfiguration?
   public let arrays: [String: MLXArray]
 
   public static func load(from directory: URL) throws -> BoltzArtifact {
     let loaded = try ArtifactIO.load(from: directory, expectedKind: .model)
-    return BoltzArtifact(manifest: loaded.manifest, arrays: loaded.arrays)
+    let configurationURL = directory.appending(path: "config.json")
+    let configuration =
+      FileManager.default.fileExists(atPath: configurationURL.path)
+      ? try BoltzModelConfiguration.decode(from: configurationURL) : nil
+    return BoltzArtifact(
+      manifest: loaded.manifest,
+      configuration: configuration,
+      arrays: loaded.arrays
+    )
   }
 }
 

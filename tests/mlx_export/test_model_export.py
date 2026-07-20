@@ -6,6 +6,7 @@ import torch
 from safetensors.numpy import load_file
 
 from boltz_mlx_export.model_export import (
+    ModelConfiguration,
     export_state_dict,
     select_structure_state_dict,
 )
@@ -72,3 +73,80 @@ def test_export_state_dict_writes_quantized_and_plain_tensors(tmp_path: Path) ->
         "group_size": 64,
         "mode": "affine",
     }
+
+
+def test_model_configuration_round_trip_preserves_runtime_architecture(
+    tmp_path: Path,
+) -> None:
+    """The Swift runtime receives architecture values rather than guessing them."""
+    configuration = ModelConfiguration.from_hparams(
+        {
+            "atom_s": 128,
+            "atom_z": 16,
+            "token_s": 384,
+            "token_z": 128,
+            "num_bins": 64,
+            "atom_feature_dim": 128,
+            "atoms_per_window_queries": 32,
+            "atoms_per_window_keys": 128,
+            "fix_sym_check": True,
+            "cyclic_pos_enc": False,
+            "bond_type_feature": True,
+            "use_templates": True,
+            "use_templates_v2": True,
+            "conditioning_cutoff_min": 4.0,
+            "conditioning_cutoff_max": 20.0,
+            "embedder_args": {
+                "atom_encoder_depth": 3,
+                "atom_encoder_heads": 4,
+                "add_method_conditioning": True,
+            },
+            "msa_args": {
+                "msa_s": 64,
+                "msa_blocks": 4,
+                "pairwise_head_width": 32,
+                "pairwise_num_heads": 4,
+                "use_paired_feature": True,
+            },
+            "pairformer_args": {"num_blocks": 64, "num_heads": 16, "v2": True},
+            "score_model_args": {
+                "dim_fourier": 256,
+                "atom_encoder_depth": 3,
+                "atom_encoder_heads": 4,
+                "token_transformer_depth": 24,
+                "token_transformer_heads": 8,
+                "atom_decoder_depth": 3,
+                "atom_decoder_heads": 4,
+                "conditioning_transition_layers": 2,
+            },
+            "diffusion_process_args": {
+                "num_sampling_steps": 5,
+                "sigma_min": 0.0001,
+                "sigma_max": 160.0,
+                "sigma_data": 16.0,
+                "rho": 7.0,
+                "gamma_0": 0.8,
+                "gamma_min": 1.0,
+                "noise_scale": 1.003,
+                "step_scale": 1.5,
+            },
+            "template_args": {
+                "template_dim": 64,
+                "template_blocks": 2,
+                "pairwise_head_width": 32,
+                "pairwise_num_heads": 4,
+            },
+        }
+    )
+
+    path = tmp_path / "config.json"
+    configuration.write(path)
+
+    assert ModelConfiguration.read(path) == configuration
+    payload = json.loads(path.read_text())
+    assert payload["pairformer_args"]["num_blocks"] == configuration.pairformer_args[
+        "num_blocks"
+    ]
+    assert payload["score_model_args"]["token_transformer_depth"] == (
+        configuration.score_model_args["token_transformer_depth"]
+    )

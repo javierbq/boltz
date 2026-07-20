@@ -49,11 +49,18 @@ final class ArtifactTests: XCTestCase {
       ),
       to: directory.appending(path: "manifest.json")
     )
+    try write(
+      modelConfiguration(),
+      to: directory.appending(path: "config.json")
+    )
 
     let artifact = try BoltzArtifact.load(from: directory)
 
     XCTAssertEqual(artifact.manifest.sourceRevision, "v2.2.1")
     XCTAssertEqual(artifact.arrays["trunk.s_init.weight"]?.shape, [2, 2])
+    XCTAssertEqual(artifact.configuration?.tokenS, 384)
+    XCTAssertEqual(artifact.configuration?.pairformer.numBlocks, 64)
+    XCTAssertEqual(artifact.configuration?.scoreModel.tokenTransformerDepth, 24)
   }
 
   func testRejectsTensorShapeMismatch() throws {
@@ -174,6 +181,69 @@ final class ArtifactTests: XCTestCase {
       "physical_shape": null,
       "shape": \(shape),
       "shard": "\(shard)"
+    }
+    """
+  }
+
+  private func modelConfiguration() -> String {
+    """
+    {
+      "atom_feature_dim": 388,
+      "atom_s": 128,
+      "atom_z": 16,
+      "atoms_per_window_keys": 128,
+      "atoms_per_window_queries": 32,
+      "bond_type_feature": true,
+      "conditioning_cutoff_max": 20.0,
+      "conditioning_cutoff_min": 4.0,
+      "cyclic_pos_enc": true,
+      "diffusion_process_args": {
+        "gamma_0": 0.8,
+        "gamma_min": 1.0,
+        "noise_scale": 1.003,
+        "num_sampling_steps": 5,
+        "rho": 7.0,
+        "sigma_data": 16.0,
+        "sigma_max": 160.0,
+        "sigma_min": 0.0001,
+        "step_scale": 1.5
+      },
+      "embedder_args": {
+        "add_cyclic_flag": true,
+        "add_method_conditioning": true,
+        "add_modified_flag": true,
+        "add_mol_type_feat": true,
+        "atom_encoder_depth": 3,
+        "atom_encoder_heads": 4
+      },
+      "fix_sym_check": true,
+      "msa_args": {
+        "msa_blocks": 4,
+        "msa_s": 64,
+        "pairwise_head_width": 32,
+        "pairwise_num_heads": 4,
+        "use_paired_feature": true
+      },
+      "num_bins": 64,
+      "pairformer_args": {"num_blocks": 64, "num_heads": 16, "v2": true},
+      "schema_version": 1,
+      "score_model_args": {
+        "atom_decoder_depth": 3,
+        "atom_decoder_heads": 4,
+        "atom_encoder_depth": 3,
+        "atom_encoder_heads": 4,
+        "conditioning_transition_layers": 2,
+        "dim_fourier": 256,
+        "token_transformer_depth": 24,
+        "token_transformer_heads": 16
+      },
+      "source_commit": "cb04aeccdd480fd4db707f0bbafde538397fa2ac",
+      "source_revision": "v2.2.1",
+      "template_args": {"template_blocks": 2, "template_dim": 64},
+      "token_s": 384,
+      "token_z": 128,
+      "use_templates": true,
+      "use_templates_v2": true
     }
     """
   }

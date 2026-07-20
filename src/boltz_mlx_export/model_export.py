@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import hashlib
-from dataclasses import asdict
+import json
+from collections.abc import Iterable, Mapping
+from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -19,11 +21,145 @@ from boltz_mlx_export.quantization import (
 from boltz_mlx_export.schema import ArtifactManifest, TensorSpec
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
     from collections.abc import Set as AbstractSet
     from pathlib import Path
 
     from torch import Tensor
+
+
+@dataclass(frozen=True)
+class ModelConfiguration:
+    """Versioned Boltz-2 architecture values required by the Swift runtime."""
+
+    schema_version: int
+    source_revision: str
+    source_commit: str
+    atom_s: int
+    atom_z: int
+    token_s: int
+    token_z: int
+    num_bins: int
+    atom_feature_dim: int
+    atoms_per_window_queries: int
+    atoms_per_window_keys: int
+    fix_sym_check: bool
+    cyclic_pos_enc: bool
+    bond_type_feature: bool
+    use_templates: bool
+    use_templates_v2: bool
+    conditioning_cutoff_min: float
+    conditioning_cutoff_max: float
+    embedder_args: dict[str, object]
+    msa_args: dict[str, object]
+    pairformer_args: dict[str, object]
+    score_model_args: dict[str, object]
+    diffusion_process_args: dict[str, object]
+    template_args: dict[str, object] | None
+
+    @classmethod
+    def from_hparams(cls, hparams: Mapping[str, object]) -> ModelConfiguration:
+        """Select and normalize the architecture contract from Lightning hparams."""
+
+        def required(name: str) -> object:
+            if name not in hparams:
+                message = f"checkpoint is missing required architecture value: {name}"
+                raise ValueError(message)
+            return hparams[name]
+
+        def mapping(name: str) -> dict[str, object]:
+            value = required(name)
+            if not _is_mapping(value):
+                message = f"checkpoint architecture value {name} must be a mapping"
+                raise TypeError(message)
+            return _json_mapping(value)
+
+        template_value = hparams.get("template_args")
+        if template_value is not None and not _is_mapping(template_value):
+            message = "checkpoint architecture value template_args must be a mapping"
+            raise TypeError(message)
+
+        diffusion_process_args = mapping("diffusion_process_args")
+        diffusion_process_args.setdefault("num_sampling_steps", 5)
+
+        return cls(
+            schema_version=1,
+            source_revision="v2.2.1",
+            source_commit="cb04aeccdd480fd4db707f0bbafde538397fa2ac",
+            atom_s=int(required("atom_s")),
+            atom_z=int(required("atom_z")),
+            token_s=int(required("token_s")),
+            token_z=int(required("token_z")),
+            num_bins=int(required("num_bins")),
+            atom_feature_dim=int(hparams.get("atom_feature_dim", 128)),
+            atoms_per_window_queries=int(
+                hparams.get("atoms_per_window_queries", 32)
+            ),
+            atoms_per_window_keys=int(hparams.get("atoms_per_window_keys", 128)),
+            fix_sym_check=bool(hparams.get("fix_sym_check", False)),
+            cyclic_pos_enc=bool(hparams.get("cyclic_pos_enc", False)),
+            bond_type_feature=bool(hparams.get("bond_type_feature", False)),
+            use_templates=bool(hparams.get("use_templates", False)),
+            use_templates_v2=bool(hparams.get("use_templates_v2", False)),
+            conditioning_cutoff_min=float(
+                hparams.get("conditioning_cutoff_min", 4.0)
+            ),
+            conditioning_cutoff_max=float(
+                hparams.get("conditioning_cutoff_max", 20.0)
+            ),
+            embedder_args=mapping("embedder_args"),
+            msa_args=mapping("msa_args"),
+            pairformer_args=mapping("pairformer_args"),
+            score_model_args=mapping("score_model_args"),
+            diffusion_process_args=diffusion_process_args,
+            template_args=(
+                _json_mapping(template_value) if template_value is not None else None
+            ),
+        )
+
+    def write(self, path: Path) -> None:
+        """Write deterministic configuration JSON."""
+        path.write_text(
+            json.dumps(asdict(self), indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+
+    @classmethod
+    def read(cls, path: Path) -> ModelConfiguration:
+        """Read a configuration written by :meth:`write`."""
+        value = json.loads(path.read_text(encoding="utf-8"))
+        return cls(**value)
+
+
+def _is_mapping(value: object) -> bool:
+    """Accept standard mappings and OmegaConf's mapping-compatible DictConfig."""
+    return isinstance(value, Mapping) or callable(getattr(value, "items", None))
+
+
+def _json_mapping(value: object) -> dict[str, object]:
+    """Copy a nested checkpoint mapping into deterministic JSON-compatible data."""
+    if not _is_mapping(value):
+        message = f"architecture value is not a mapping: {type(value)}"
+        raise TypeError(message)
+    normalized: dict[str, object] = {}
+    for key, item in value.items():  # type: ignore[union-attr]
+        name = str(key)
+        normalized[name] = _json_value(name, item)
+    return normalized
+
+
+def _json_value(name: str, value: object) -> object:
+    """Normalize one OmegaConf or Python value for stable JSON output."""
+    if _is_mapping(value):
+        return _json_mapping(value)
+    if value is None or isinstance(value, (bool, int, float, str)):
+        return value
+    if isinstance(value, Iterable):
+        return [
+            _json_value(f"{name}[{index}]", item)
+            for index, item in enumerate(value)
+        ]
+    message = f"architecture value {name} is not JSON serializable: {type(value)}"
+    raise TypeError(message)
 
 
 def select_structure_state_dict(state: Mapping[str, Tensor]) -> dict[str, Tensor]:
@@ -157,9 +293,13 @@ def export_checkpoint(*, checkpoint: Path, output: Path) -> ArtifactManifest:
         message = f"checkpoint does not exist: {checkpoint}"
         raise FileNotFoundError(message)
     model = _load_boltz2(checkpoint)
-    return export_state_dict(
+    manifest = export_state_dict(
         model.state_dict(),
         output=output,
         eligible_matrix_names=_eligible_matrix_names(model),
         source_checkpoint_sha256=_sha256(checkpoint),
     )
+    ModelConfiguration.from_hparams(dict(model.hparams)).write(
+        output / "config.json"
+    )
+    return manifest
