@@ -117,6 +117,39 @@ class ArtifactManifest:
             quantization=quantization,
         )
 
+    @classmethod
+    def features_v1(
+        cls,
+        *,
+        tensors: tuple[TensorSpec, ...],
+    ) -> ArtifactManifest:
+        """Construct a version-one precomputed feature manifest."""
+        return cls(
+            schema_version=SCHEMA_VERSION,
+            artifact_kind=ArtifactKind.FEATURES,
+            source_revision=BOLTZ_SOURCE_REVISION,
+            source_commit=BOLTZ_SOURCE_COMMIT,
+            source_checkpoint_sha256=None,
+            tensors=tensors,
+        )
+
+    @classmethod
+    def fixture_v1(
+        cls,
+        *,
+        source_checkpoint_sha256: str,
+        tensors: tuple[TensorSpec, ...],
+    ) -> ArtifactManifest:
+        """Construct a version-one PyTorch parity-fixture manifest."""
+        return cls(
+            schema_version=SCHEMA_VERSION,
+            artifact_kind=ArtifactKind.FIXTURE,
+            source_revision=BOLTZ_SOURCE_REVISION,
+            source_commit=BOLTZ_SOURCE_COMMIT,
+            source_checkpoint_sha256=source_checkpoint_sha256,
+            tensors=tensors,
+        )
+
     def to_dict(self) -> dict[str, Any]:
         """Return a stable JSON-compatible mapping."""
         value = asdict(self)
@@ -172,3 +205,26 @@ class FeatureMetadata:
     token_count: int
     atom_count: int
     msa_depth: int
+
+    def write(self, path: Path) -> None:
+        """Write deterministic feature metadata JSON."""
+        path.write_text(
+            json.dumps(asdict(self), indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+
+    @classmethod
+    def read(cls, path: Path) -> FeatureMetadata:
+        """Read and validate feature metadata JSON."""
+        value = json.loads(path.read_text(encoding="utf-8"))
+        schema_version = int(value["schema_version"])
+        if schema_version != SCHEMA_VERSION:
+            message = f"unsupported feature schema version {schema_version}"
+            raise ManifestValidationError(message)
+        return cls(
+            schema_version=1,
+            sample_id=str(value["sample_id"]),
+            token_count=int(value["token_count"]),
+            atom_count=int(value["atom_count"]),
+            msa_depth=int(value["msa_depth"]),
+        )
