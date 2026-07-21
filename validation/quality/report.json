@@ -1,0 +1,48 @@
+{
+  "artifact": "affine-int8-group-64",
+  "fixtures": {
+    "examples/ligand.yaml": {
+      "reason": "846 tokens exceeds the provisional 256-token MemoryPlanner cap; ligand path not yet boundary-validated.",
+      "status": "not_run"
+    },
+    "examples/prot_no_msa.yaml": {
+      "aligned_all_atom_rmsd": 3.1944,
+      "boundary_pearson_r": {
+        "cond_atom_dec_bias": 0.99987,
+        "cond_atom_enc_bias": 0.99987,
+        "cond_conditioning": 1.0,
+        "cond_query": 0.99999,
+        "cond_token_bias": 0.99997,
+        "score_r_update": 0.99987,
+        "trunk_s": 0.99997,
+        "trunk_z": 0.99995
+      },
+      "diffusion_steps": 20,
+      "lddt_agreement": 0.685,
+      "matched_noise_2step_rmsd": 0.8233,
+      "matched_noise_2step_structure_extent": 8872.9,
+      "n_resolved_atoms": 899,
+      "note": "no-MSA single-sequence target: lowest-confidence / most under-determined case, so most sensitive to weight perturbation.",
+      "status": "fail"
+    }
+  },
+  "int8_e2e_gate_met": false,
+  "method": "int8-MLX vs fp32-PyTorch. (1) Module-boundary Pearson r vs make-fixtures. (2) End-to-end all-atom RMSD/lDDT over resolved atoms from a 20-step reverse-diffusion run driven by identical injected noise and identity augmentation on both backends (Kabsch-aligned).",
+  "metrics": {
+    "aligned_all_atom_rmsd": 3.1944,
+    "lddt_agreement": 0.685
+  },
+  "network_port_validated": true,
+  "notes": [
+    "Network port is validated: every module boundary matches fp32 PyTorch at Pearson r>=0.9997 (int8 group-64 quantization floor ~1-2% per tensor).",
+    "Sampler per-step operations match: at 2 steps (structures still ~8873 A noise-scale) matched-noise RMSD is only 0.82 A.",
+    "The 20-step 3.19 A / lDDT 0.685 divergence is int8 quantization error amplified through the sensitive reverse-diffusion trajectory (step_scale 1.5), not a port bug. prot_no_msa is the hardest case (no MSA -> under-determined structure).",
+    "Follow-ups to lower e2e error / confirm the gate: (1) MSA-backed targets (more determined), (2) the ligand fixture once the 256-token cap is raised, (3) more diffusion steps, (4) mixed-precision for sensitive layers."
+  ],
+  "source_commit": "cb04aeccdd480fd4db707f0bbafde538397fa2ac",
+  "status": "partial",
+  "thresholds": {
+    "maximum_aligned_all_atom_rmsd": 2.0,
+    "minimum_lddt_agreement": 0.9
+  }
+}

@@ -16,6 +16,8 @@ final class BoundaryDumpTests: XCTestCase {
     let out: String
     let scoreInput: String?
     let scoreOut: String?
+    let noiseInput: String?
+    let sampleOut: String?
   }
 
   private func boundaryConfig() -> BoundaryConfig? {
@@ -29,7 +31,8 @@ final class BoundaryDumpTests: XCTestCase {
     }
     return BoundaryConfig(
       model: model, features: features, out: out,
-      scoreInput: json["scoreInput"], scoreOut: json["scoreOut"])
+      scoreInput: json["scoreInput"], scoreOut: json["scoreOut"],
+      noiseInput: json["noiseInput"], sampleOut: json["sampleOut"])
   }
 
   func testDumpTrunkOutput() throws {
@@ -95,5 +98,53 @@ final class BoundaryDumpTests: XCTestCase {
     try MLX.save(
       arrays: ["output": update.asType(.float32)],
       url: URL(fileURLWithPath: scoreOut))
+  }
+
+  func testSampleFixedNoise() throws {
+    guard let config = boundaryConfig() else {
+      throw XCTSkip("no boundary config; write config.json")
+    }
+    guard let noiseInput = config.noiseInput, let sampleOut = config.sampleOut else {
+      throw XCTSkip("noiseInput/sampleOut not configured")
+    }
+    let artifact = try BoltzArtifact.load(from: URL(fileURLWithPath: config.model))
+    guard let configuration = artifact.configuration else {
+      throw XCTSkip("artifact is missing config.json")
+    }
+    let weights = BoltzWeightStore(artifact: artifact)
+    let trunk = try weights.trunk()
+    let conditioning = try weights.diffusionConditioning(configuration: configuration)
+    let diffusion = try weights.atomDiffusion(configuration: configuration)
+    let features = try FeatureBundle.load(from: URL(fileURLWithPath: config.features))
+    let output = try trunk(features: features.arrays, recyclingSteps: 0)
+    let cond = try conditioning(trunk: output, features: features.arrays)
+
+    let noise = try MLX.loadArrays(url: URL(fileURLWithPath: noiseInput))
+    guard let initNoise = noise["init"] else { throw XCTSkip("noise file missing init") }
+    var stepNoises: [MLXArray] = []
+    var index = 0
+    while let step = noise["eps_\(index)"] {
+      stepNoises.append(step.asType(.float32))
+      index += 1
+    }
+    let steps = stepNoises.count
+    let identity = MLX.identity(3).expandedDimensions(axis: 0)
+    let zeroTranslation = MLX.zeros([1, 1, 3])
+    let coordinates = try diffusion.sample(
+      trunk: output,
+      features: features.arrays,
+      conditioning: cond,
+      steps: steps,
+      multiplicity: 1,
+      seed: 0,
+      initialNoise: initNoise.asType(.float32),
+      stepNoises: stepNoises,
+      rotations: Array(repeating: identity, count: steps),
+      translations: Array(repeating: zeroTranslation, count: steps)
+    )
+    MLX.eval(coordinates)
+    try MLX.save(
+      arrays: ["coordinates": coordinates[0].asType(.float32)],
+      url: URL(fileURLWithPath: sampleOut))
   }
 }
