@@ -114,6 +114,65 @@ final class PrimitiveParityTests: XCTestCase {
     assertClose(output, [5, 7, 7, 10])
   }
 
+  func testTriangleAttentionProjectsHeadWidthBackToPairWidth() throws {
+    // Regression: the template pair stack has pairWidth (token_z) = 64 while
+    // headCount * headWidth = 128. The gated attention must be reshaped to
+    // headCount * headWidth before the output projection maps it back to
+    // pairWidth. Reshaping straight to pairWidth crashed with a size mismatch
+    // (`Cannot reshape array of size ... into shape (1, N, N, 64)`).
+    let pairWidth = 64
+    let headCount = 4
+    let headWidth = 32
+    let hidden = headCount * headWidth  // 128 != pairWidth
+
+    func affineLinear(inWidth: Int, outWidth: Int) -> AffineLinear {
+      let values = (0..<(outWidth * inWidth)).map { Float($0 % 5) * 0.01 }
+      let (weight, scales, biases) = MLX.quantized(
+        MLXArray(values, [outWidth, inWidth]),
+        groupSize: 64,
+        bits: 8,
+        mode: .affine
+      )
+      return AffineLinear(
+        weight: weight,
+        scales: scales,
+        quantizationBiases: biases,
+        linearBias: nil,
+        logicalInputWidth: inWidth,
+        physicalInputWidth: inWidth,
+        groupSize: 64,
+        bits: 8
+      )
+    }
+
+    let attention = TriangleAttention(
+      startingNode: true,
+      pairWidth: pairWidth,
+      headWidth: headWidth,
+      headCount: headCount,
+      inputNorm: BoltzLayerNorm(
+        weight: MLX.ones([pairWidth]),
+        bias: MLX.zeros([pairWidth]),
+        epsilon: 1e-5
+      ),
+      triangleBias: affineLinear(inWidth: pairWidth, outWidth: headCount),
+      query: affineLinear(inWidth: pairWidth, outWidth: hidden),
+      key: affineLinear(inWidth: pairWidth, outWidth: hidden),
+      value: affineLinear(inWidth: pairWidth, outWidth: hidden),
+      gate: affineLinear(inWidth: pairWidth, outWidth: hidden),
+      output: affineLinear(inWidth: hidden, outWidth: pairWidth)
+    )
+
+    let tokens = 3
+    let result = attention(
+      MLX.zeros([1, tokens, tokens, pairWidth]),
+      mask: MLX.ones([1, tokens, tokens])
+    )
+    MLX.eval(result)
+
+    XCTAssertEqual(result.shape, [1, tokens, tokens, pairWidth])
+  }
+
   private func assertClose(
     _ array: MLXArray,
     _ expected: [Float],

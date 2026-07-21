@@ -68,7 +68,11 @@ public struct TriangleAttention {
       headCount,
       headWidth
     )
-    attended = output((attended * gated).reshaped(batch, rows, columns, pairWidth))
+    // `attended * gated` is [batch, rows, columns, headCount, headWidth]; the
+    // output projection maps headCount * headWidth back to pairWidth, so flatten
+    // to the head-hidden width (which need not equal pairWidth, e.g. the
+    // template pair stack where token_z=64 but headCount*headWidth=128).
+    attended = output((attended * gated).reshaped(batch, rows, columns, headCount * headWidth))
     return startingNode ? attended : attended.transposed(0, 2, 1, 3)
   }
 }
