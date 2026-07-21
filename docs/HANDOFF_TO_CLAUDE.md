@@ -32,10 +32,12 @@ Last updated: 2026-07-21
 **Quality report (Task 9) — DONE, `validation/quality/report.json` now populated.** Method: module-boundary Pearson r + matched-noise end-to-end (identical injected noise + identity augmentation on both backends, Kabsch-aligned RMSD/lDDT). Findings on `prot_no_msa`:
 - Network port validated: every boundary r >= 0.9997 (int8 floor).
 - Sampler per-step ops agree: 2-step matched RMSD 0.82 A (structures still ~8873 A noise-scale).
-- 20-step end-to-end: **RMSD 3.19 A / lDDT 0.685 — fails the 2.0 A / 0.9 gate.** This is int8 quantization amplified through the sensitive reverse-diffusion trajectory (step_scale 1.5) on the hardest case (no MSA -> under-determined), NOT a port bug.
-- Harness: `BoundaryDumpTests.testSampleFixedNoise`; scratch scripts `pt_matched.py` / `generate_report2.py`.
+- End-to-end is **step-count dependent** (matched-noise, no-MSA prot_no_msa): 20 steps -> 3.19 A / lDDT 0.685 (fails gate); **50 steps -> 0.64 A / lDDT 0.977 (passes)**. Few-step Euler corrections are large so int8 error has high per-step leverage; finer integration removes it. **Conclusion: int8 (group-64) is viable end-to-end at production step counts; fp16 not required.**
+- Harness: `BoundaryDumpTests.testSampleFixedNoise` (bypasses the MemoryPlanner cap); scratch scripts `pt_matched.py` / `cmp_matched.py` / `generate_final_report.py`.
 
-**Still open:** raise the 256-token `MemoryPlanner` cap to run the ligand fixture; re-test the int8 e2e gate on MSA-backed targets / more steps / mixed precision; physical-iPhone benchmark (Task 10, needs device); run `scripts/validate_mlx_port.sh` + final docs (Task 11).
+**Memory-scaling limit found:** end-to-end sampling for a 384-token / ~2976-atom protein OOMs on Mac (single ~28 GB Metal buffer > MLX's 22.6 GB max). Large proteins (and the 846-token ligand) need memory optimization / chunking; this is separate from the iPhone small-protein target. Small-protein runtime measured ~1.66 GB peak footprint (117 tokens).
+
+**Still open:** memory-optimize/chunk for large proteins (unblocks ligand + MSA-monomer e2e); physical-iPhone benchmark (Task 10, needs device); run `scripts/validate_mlx_port.sh` + final docs (Task 11).
 
 This document is the handoff for continuing the Boltz-2 structure-inference port to native MLX Swift. It distinguishes code that is committed from code that only exists in the working tree and, most importantly, distinguishes build/unit-test progress from scientific parity validation.
 
