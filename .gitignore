@@ -173,3 +173,7 @@ boltz_results_*/
 
 # Generated Xcode project (XcodeGen output; regenerate from examples/BoltzMLXDemo/project.yml)
 examples/BoltzMLXDemo/BoltzMLXDemo.xcodeproj/
+
+# SwiftPM build output and coverage artifacts
+.build/
+*.profraw
