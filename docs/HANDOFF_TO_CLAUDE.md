@@ -246,7 +246,7 @@ xcrun swift-format lint --strict --recursive \
   Package.swift Sources/BoltzMLX Sources/BoltzMLXCLI tests/BoltzMLXTests
 
 xcodebuild test \
-  -scheme BoltzMLX \
+  -scheme BoltzMLX-Package \
   -destination 'platform=macOS,arch=arm64' \
   -skipPackagePluginValidation
 
