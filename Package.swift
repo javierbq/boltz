@@ -9,13 +9,18 @@ let package = Package(
     .iOS(.v17),
   ],
   products: [
-    .library(name: "BoltzMLX", targets: ["BoltzMLX"])
+    .library(name: "BoltzMLX", targets: ["BoltzMLX"]),
+    .executable(name: "BoltzMLXCLI", targets: ["BoltzMLXCLI"]),
   ],
   dependencies: [
     .package(
       url: "https://github.com/ml-explore/mlx-swift.git",
       exact: "0.31.6"
-    )
+    ),
+    .package(
+      url: "https://github.com/apple/swift-argument-parser.git",
+      exact: "1.8.2"
+    ),
   ],
   targets: [
     .target(
@@ -23,6 +28,14 @@ let package = Package(
       dependencies: [
         .product(name: "MLX", package: "mlx-swift"),
         .product(name: "MLXNN", package: "mlx-swift"),
+      ]
+    ),
+    .executableTarget(
+      name: "BoltzMLXCLI",
+      dependencies: [
+        "BoltzMLX",
+        .product(name: "MLX", package: "mlx-swift"),
+        .product(name: "ArgumentParser", package: "swift-argument-parser"),
       ]
     ),
     .testTarget(

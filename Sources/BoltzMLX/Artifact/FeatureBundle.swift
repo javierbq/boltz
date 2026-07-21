@@ -2,7 +2,7 @@ import Foundation
 import MLX
 
 /// A validated precomputed feature artifact for one complex.
-public struct FeatureBundle {
+public struct FeatureBundle: @unchecked Sendable {
   public let manifest: ArtifactManifest
   public let metadata: FeatureMetadata
   public let arrays: [String: MLXArray]
