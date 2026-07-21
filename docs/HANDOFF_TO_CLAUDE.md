@@ -37,7 +37,9 @@ Last updated: 2026-07-21
 
 **Memory-scaling limit found:** end-to-end sampling for a 384-token / ~2976-atom protein OOMs on Mac (single ~28 GB Metal buffer > MLX's 22.6 GB max). Large proteins (and the 846-token ligand) need memory optimization / chunking; this is separate from the iPhone small-protein target. Small-protein runtime measured ~1.66 GB peak footprint (117 tokens).
 
-**Still open:** memory-optimize/chunk for large proteins (unblocks ligand + MSA-monomer e2e); physical-iPhone benchmark (Task 10, needs device); run `scripts/validate_mlx_port.sh` + final docs (Task 11).
+**Task 10 (iPhone benchmark) — harness ready, blocked on code signing.** The full port **compiles for `arm64-apple-ios`** (device), verified unsigned. Headless harness `examples/BoltzMLXDemo/BenchmarkRunner.swift` auto-runs one prediction at launch from `Documents/bench/{model,features}` and writes `result.json` (MLX peak, phys_footprint, wall time, counts). Procedure in `examples/BoltzMLXDemo/DEVICE_BENCHMARK.md`. **Blocker:** no Apple ID/team in Xcode and no provisioning profiles, so the app can't be signed/installed (`xcodebuild`: "requires a development team"). Needs the user to sign in to Xcode → Accounts (credentialed GUI step); then the runbook's build+install+push+launch+read is one shot. iPhone 15 Pro is paired + Developer Mode on (UDID 00008130-00040D8C01F0001C).
+
+**Still open:** memory-optimize/chunk for large proteins (unblocks ligand + MSA-monomer e2e); complete the device benchmark once signed in (Task 10); run `scripts/validate_mlx_port.sh` + final docs (Task 11).
 
 This document is the handoff for continuing the Boltz-2 structure-inference port to native MLX Swift. It distinguishes code that is committed from code that only exists in the working tree and, most importantly, distinguishes build/unit-test progress from scientific parity validation.
 
