@@ -281,7 +281,9 @@ def _load_boltz2(checkpoint: Path) -> torch.nn.Module:
 
 def _eligible_matrix_names(model: torch.nn.Module) -> set[str]:
     eligible: set[str] = set()
-    for module_name, module in model.named_modules():
+    # Lightning checkpoints retain aliases for shared modules. Enumerate those aliases
+    # too so no duplicate Linear matrix silently falls back to float16.
+    for module_name, module in model.named_modules(remove_duplicate=False):
         if isinstance(module, (torch.nn.Linear, torch.nn.Embedding)):
             eligible.add(f"{module_name}.weight")
     return set(select_structure_values(dict.fromkeys(eligible)))

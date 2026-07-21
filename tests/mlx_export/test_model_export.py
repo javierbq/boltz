@@ -7,6 +7,7 @@ from safetensors.numpy import load_file
 
 from boltz_mlx_export.model_export import (
     ModelConfiguration,
+    _eligible_matrix_names,
     export_state_dict,
     select_structure_state_dict,
 )
@@ -28,6 +29,19 @@ def test_structure_selection_excludes_non_structure_heads() -> None:
     assert set(selected) == {
         "s_init.weight",
         "structure_module.score_model.out.weight",
+    }
+
+
+def test_shared_linear_aliases_are_all_quantized() -> None:
+    """Lightning state dict aliases must not leave duplicate fp16 matrices."""
+    model = torch.nn.Module()
+    shared = torch.nn.Linear(4, 4)
+    model.s_init = shared
+    model.s_recycle = shared
+
+    assert _eligible_matrix_names(model) == {
+        "s_init.weight",
+        "s_recycle.weight",
     }
 
 
