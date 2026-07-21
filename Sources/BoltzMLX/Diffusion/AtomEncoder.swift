@@ -156,15 +156,20 @@ public struct AtomEncoder {
         )
     }
 
+    // c_to_p_trans_q / c_to_p_trans_k are Sequential(ReLU, Linear) in Boltz; the
+    // stored `.1` weight is only the Linear, so the ReLU must be applied here.
     p =
       p
       + conditioningToPairQuery(
-        c.reshaped(batch, windowCount, queryWindow, 1, c.shape[2])
+        MLX.maximum(c.reshaped(batch, windowCount, queryWindow, 1, c.shape[2]), 0)
       )
     p =
       p
       + conditioningToPairKey(
-        windowing.toKeys(c).reshaped(batch, windowCount, 1, keyWindow, c.shape[2])
+        MLX.maximum(
+          windowing.toKeys(c).reshaped(batch, windowCount, 1, keyWindow, c.shape[2]),
+          0
+        )
       )
     var mlp = p
     for linear in pairMLP {
