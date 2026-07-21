@@ -14,9 +14,22 @@ Last updated: 2026-07-21
 - **Bug fixed — template triangle-attention crash (`2de675a`):** `TriangleAttention` reshaped the gated attention to `pairWidth` before the output projection, but the true width there is `headCount*headWidth`. Harmless for the main pairformer (`128==token_z=128`), fatal for the template pair stack (`token_z=64`, `headCount*headWidth=128`). Regression test added; full Swift suite green.
 - **First native end-to-end prediction runs** (`prot_no_msa`, recycling 0, 5 diffusion steps): exits 0, writes 899 atoms, no NaNs, correct shapes. **BUT the output is numerically wrong** — coordinates explode to ~±27,000 Å (bonded distances ~17,000 Å vs expected ~1.3 Å).
 
-**Numerical-bug localization (next-session starting point):**
-- The diffusion **sampler schedule and EDM preconditioning (`c_in`/`c_skip`/`c_out`/`c_noise`) match `src/boltz/model/modules/diffusion.py` exactly** — the scale error is NOT in the sampler constants or the Euler update.
-- So the divergence is upstream: the **score-model output and/or trunk `s`,`z` numerics**. Localize with the Task 8 PyTorch-vs-MLX **boundary-fixture comparison** (check the trunk output first, then diffusion conditioning → score model → one sampler step). The `make-fixtures` CLI and `.artifacts/features/*` bundles are ready.
+**Numerical bug — RESOLVED 2026-07-21.** Found via PyTorch-vs-MLX boundary comparison (Task 8). Three root causes, three commits:
+- `9eb36b6` — AtomEncoder was missing the ReLU before `c_to_p_trans_q/k` (Boltz stores them as `Sequential(ReLU, Linear)`; only the Linear was exported). Broke the atom-pair rep → atom enc/dec bias (r 0.62/0.66 → 0.9999).
+- `541fddf` — the reverse-diffusion step assigned the rigid-alignment result to `denoised` instead of `noisy`; since alignment preserves magnitude, `(noisy − denoised)` became a difference of two noise-scale tensors and coordinates exploded ~1000×/step. This was the dominant amplifier.
+- (`2de675a` earlier — template triangle-attention reshape crash.)
+
+**Verification of numerical parity (all against `.artifacts/fixtures/prot_no_msa` from `make-fixtures`):**
+- Trunk `s`/`z`: Pearson r = 0.9999, magnitude ratio ≈ 1.00, ~2% mean rel-diff (int8 floor).
+- Diffusion conditioning (query, conditioning, atom enc/dec bias, token bias): all r ≥ 0.9999 after the ReLU fix.
+- Score model `r_update` (fed PyTorch's first-step `r_noisy`/`times`): r = 0.9999, ratio 0.999.
+- End-to-end at 50 diffusion steps: Swift vs upstream PyTorch produce statistically identical geometry — median bonded distance **1.52 Å (Swift) vs 1.52 Å (PyTorch)**, extent ~40 Å both. Different exact conformations (independent RNG), same quality.
+- The `sample()` schedule/preconditioning/Euler/augmentation all match `diffusion.py`.
+- Boundary harness: `tests/BoltzMLXTests/BoundaryDumpTests.swift` (env/config-gated). Scratch scripts for the comparison are under the session scratchpad (compare_all.py, capture_score_io.py, pt_predict.py).
+
+**Environment note:** the `/tmp` venv did not survive reboot; recreated durably at `~/.venvs/boltz-mlx` (torch 2.13). The `~/.boltz` CCD+mols cache survived. Feature bundles + PyTorch fixtures live under `.artifacts/`.
+
+**Still open:** a *formal* frozen-corpus quality report (`validation/quality/report.json` still `not_run`) with rigid-aligned RMSD/lDDT under matched noise; protein-ligand case; and the physical-iPhone benchmark. Parity itself is now demonstrated.
 
 This document is the handoff for continuing the Boltz-2 structure-inference port to native MLX Swift. It distinguishes code that is committed from code that only exists in the working tree and, most importantly, distinguishes build/unit-test progress from scientific parity validation.
 
