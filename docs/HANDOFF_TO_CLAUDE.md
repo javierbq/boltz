@@ -1,6 +1,22 @@
 # Handoff: Boltz-2 MLX Swift int8 iOS port
 
-Last updated: 2026-07-20
+Last updated: 2026-07-21
+
+## Progress update — 2026-07-21 (Claude continuation)
+
+- **Workspace relocated** out of iCloud to `~/repos/boltz-test` (see the move note under Repository state).
+- **All prior working-tree work committed** on `codex/mlx-ios`: exporter shared-alias fix (`79e6c40`), Task 8 predictor/CLI (`6a4a4a5`), Task 9 iOS demo sources (`f22c297`), plus housekeeping/doc commits.
+- **Verifications passed from the committed tree:**
+  - Python: `pytest tests/mlx_export` → 16 passed; `ruff` clean.
+  - Swift: `xcodebuild test -scheme BoltzMLX-Package` → 22 passed (use the `-Package` scheme, **not** `BoltzMLX`); `BoltzMLXCLI` builds.
+  - Production int8 artifact completeness: 2,815 quantized modules, **zero unquantized 2-D matrices**, `s_recycle`/`z_recycle` quantized — the shared-alias fix is fully effective; all four artifact SHA-256s match the values recorded below.
+- **Feature bundles generated** (need the `~/.boltz` CCD+mols cache, now downloaded): `.artifacts/features/prot_no_msa` and `.artifacts/features/ligand`.
+- **Bug fixed — template triangle-attention crash (`2de675a`):** `TriangleAttention` reshaped the gated attention to `pairWidth` before the output projection, but the true width there is `headCount*headWidth`. Harmless for the main pairformer (`128==token_z=128`), fatal for the template pair stack (`token_z=64`, `headCount*headWidth=128`). Regression test added; full Swift suite green.
+- **First native end-to-end prediction runs** (`prot_no_msa`, recycling 0, 5 diffusion steps): exits 0, writes 899 atoms, no NaNs, correct shapes. **BUT the output is numerically wrong** — coordinates explode to ~±27,000 Å (bonded distances ~17,000 Å vs expected ~1.3 Å).
+
+**Numerical-bug localization (next-session starting point):**
+- The diffusion **sampler schedule and EDM preconditioning (`c_in`/`c_skip`/`c_out`/`c_noise`) match `src/boltz/model/modules/diffusion.py` exactly** — the scale error is NOT in the sampler constants or the Euler update.
+- So the divergence is upstream: the **score-model output and/or trunk `s`,`z` numerics**. Localize with the Task 8 PyTorch-vs-MLX **boundary-fixture comparison** (check the trunk output first, then diffusion conditioning → score model → one sampler step). The `make-fixtures` CLI and `.artifacts/features/*` bundles are ready.
 
 This document is the handoff for continuing the Boltz-2 structure-inference port to native MLX Swift. It distinguishes code that is committed from code that only exists in the working tree and, most importantly, distinguishes build/unit-test progress from scientific parity validation.
 
