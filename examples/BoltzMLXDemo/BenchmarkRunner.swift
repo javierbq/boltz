@@ -11,15 +11,35 @@ enum BenchmarkRunner {
   private static let log = Logger(subsystem: "com.accipiterbio.BoltzMLXDemo", category: "bench")
 
   static func runIfRequested() async {
-    let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-    let benchDir = docs.appending(path: "bench")
-    let modelDir = benchDir.appending(path: "model")
-    let featureDir = benchDir.appending(path: "features")
     let fm = FileManager.default
-    guard fm.fileExists(atPath: modelDir.path), fm.fileExists(atPath: featureDir.path) else {
-      log.info("bench: no artifacts at \(benchDir.path, privacy: .public); skipping")
+    let docs = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    let library = fm.urls(for: .libraryDirectory, in: .userDomainMask)[0]
+    // devicectl pushes land under Documents/ with the source folder name intact,
+    // so discover the artifacts by content rather than a fixed path: scan each
+    // base and its immediate subdirectories for model.safetensors / features.safetensors.
+    let bases = [docs, docs.deletingLastPathComponent(), library]
+    var modelDir: URL?
+    var featureDir: URL?
+    for base in bases {
+      let entries = (try? fm.contentsOfDirectory(at: base, includingPropertiesForKeys: nil)) ?? []
+      // Subdirectories first: a clean model/ or features/ folder (with its own
+      // manifest.json) must win over loose files flattened into the base.
+      for entry in entries + [base] {
+        if modelDir == nil, fm.fileExists(atPath: entry.appending(path: "model.safetensors").path) {
+          modelDir = entry
+        }
+        if featureDir == nil,
+          fm.fileExists(atPath: entry.appending(path: "features.safetensors").path)
+        {
+          featureDir = entry
+        }
+      }
+    }
+    guard let modelDir, let featureDir else {
+      log.info("bench: no artifacts found under \(docs.path, privacy: .public)")
       return
     }
+    let benchDir = docs
     do {
       let clock = ContinuousClock()
       let bundle = try FeatureBundle.load(from: featureDir)
