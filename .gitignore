@@ -167,3 +167,9 @@ boltz_results_*/
 
 # Local production checkpoints and converted artifacts
 .artifacts/
+
+# macOS
+.DS_Store
+
+# Generated Xcode project (XcodeGen output; regenerate from examples/BoltzMLXDemo/project.yml)
+examples/BoltzMLXDemo/BoltzMLXDemo.xcodeproj/

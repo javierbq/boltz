@@ -18,7 +18,8 @@ The approved design is in `docs/superpowers/specs/2026-07-20-boltz2-mlx-ios-desi
 
 ## Repository state
 
-- Workspace: `/Users/jcastellanos/Documents/boltz-test`
+- Workspace: `/Users/jcastellanos/repos/boltz-test` (moved out of `~/Documents` on 2026-07-20 to escape the iCloud/FileProvider hazard described below)
+- Move note (2026-07-20): the git-ignored, regenerable `.venv`, `.build`, `.pytest_cache`, `.ruff_cache`, `.swiftpm`, and `default.profraw` were deleted during the move and must be recreated (see "Useful commands"). Everything else was preserved and verified: full committed history (HEAD `019f508`, branch `codex/mlx-ios`, `git fsck` clean), all uncommitted Task 8/9/10 working-tree changes, and the `.artifacts/` bundle with all four SHA-256 hashes matching the values recorded below.
 - Branch: `codex/mlx-ios`
 - Port implementation HEAD before this handoff note: `7fb3499d514982240230fc8ea7f93b3d09e5d982`
 - Upstream baseline before port commits: `cb04aeccdd480fd4db707f0bbafde538397fa2ac`
@@ -229,7 +230,7 @@ What has **not** been verified:
 The normal intended verification commands are:
 
 ```bash
-cd /Users/jcastellanos/Documents/boltz-test
+cd /Users/jcastellanos/repos/boltz-test
 
 PYTHONPATH=/tmp/boltz-src-git \
   /tmp/boltz-mlx-venv/bin/python -m pytest tests/mlx_export -q
