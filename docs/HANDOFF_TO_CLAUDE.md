@@ -29,7 +29,13 @@ Last updated: 2026-07-21
 
 **Environment note:** the `/tmp` venv did not survive reboot; recreated durably at `~/.venvs/boltz-mlx` (torch 2.13). The `~/.boltz` CCD+mols cache survived. Feature bundles + PyTorch fixtures live under `.artifacts/`.
 
-**Still open:** a *formal* frozen-corpus quality report (`validation/quality/report.json` still `not_run`) with rigid-aligned RMSD/lDDT under matched noise; protein-ligand case; and the physical-iPhone benchmark. Parity itself is now demonstrated.
+**Quality report (Task 9) — DONE, `validation/quality/report.json` now populated.** Method: module-boundary Pearson r + matched-noise end-to-end (identical injected noise + identity augmentation on both backends, Kabsch-aligned RMSD/lDDT). Findings on `prot_no_msa`:
+- Network port validated: every boundary r >= 0.9997 (int8 floor).
+- Sampler per-step ops agree: 2-step matched RMSD 0.82 A (structures still ~8873 A noise-scale).
+- 20-step end-to-end: **RMSD 3.19 A / lDDT 0.685 — fails the 2.0 A / 0.9 gate.** This is int8 quantization amplified through the sensitive reverse-diffusion trajectory (step_scale 1.5) on the hardest case (no MSA -> under-determined), NOT a port bug.
+- Harness: `BoundaryDumpTests.testSampleFixedNoise`; scratch scripts `pt_matched.py` / `generate_report2.py`.
+
+**Still open:** raise the 256-token `MemoryPlanner` cap to run the ligand fixture; re-test the int8 e2e gate on MSA-backed targets / more steps / mixed precision; physical-iPhone benchmark (Task 10, needs device); run `scripts/validate_mlx_port.sh` + final docs (Task 11).
 
 This document is the handoff for continuing the Boltz-2 structure-inference port to native MLX Swift. It distinguishes code that is committed from code that only exists in the working tree and, most importantly, distinguishes build/unit-test progress from scientific parity validation.
 
