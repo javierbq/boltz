@@ -92,7 +92,7 @@ public struct AtomDiffusion {
         stepNoises?[index]
         ?? MLXRandom.normal(shape, key: keys[3 + index * 3])
       let noisy = coordinates + max(0, noiseVariance).squareRoot() * noise
-      var denoised = try preconditionedScore(
+      let denoised = try preconditionedScore(
         coordinates: noisy,
         sigma: tHat,
         trunk: trunk,
@@ -100,8 +100,13 @@ public struct AtomDiffusion {
         conditioning: conditioning,
         multiplicity: multiplicity
       )
+      // Boltz aligns the *noisy* coordinates onto the denoised target, then steps
+      // the aligned noisy coordinates toward the denoised estimate. The alignment
+      // result replaces `noisy` (not `denoised`); assigning it to `denoised` made
+      // the score direction a difference of two noise-scale tensors and blew up.
+      var alignedNoisy = noisy
       if process.alignmentReverseDiff ?? true {
-        denoised = weightedRigidAlign(
+        alignedNoisy = weightedRigidAlign(
           coordinates: noisy,
           target: denoised,
           weights: atomMask,
@@ -109,8 +114,8 @@ public struct AtomDiffusion {
         )
       }
       coordinates =
-        noisy
-        + process.stepScale * (sigmaNext - tHat) * (noisy - denoised) / tHat
+        alignedNoisy
+        + process.stepScale * (sigmaNext - tHat) * (alignedNoisy - denoised) / tHat
       previousDenoised = denoised
       MLX.eval(coordinates)
       if clearCacheBetweenSteps {
