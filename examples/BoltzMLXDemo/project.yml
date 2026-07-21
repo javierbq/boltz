@@ -13,6 +13,7 @@ targets:
       - BoltzMLXDemoApp.swift
       - PredictionView.swift
       - PredictionViewModel.swift
+      - BenchmarkRunner.swift
     dependencies:
       - package: BoltzMLX
         product: BoltzMLX
