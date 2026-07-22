@@ -39,11 +39,12 @@ to the int8 group-64 quantization floor (~1-2 % per tensor).
 
 ## Not yet run
 
-- `prot_msa_monomer` (384 tokens, MSA depth 249) and `examples/ligand.yaml` (846 tokens):
-  end-to-end sampling OOMs on the Mac — a single ~28 GB Metal buffer exceeds MLX's 22.6 GB
-  max at this size. Large-protein support needs memory optimization / chunking, which is
-  separate from the iPhone small-protein target. Boundary parity is size-independent and
-  already validated.
-- Physical iPhone 15 Pro benchmark (needs a device).
+- `prot_msa_monomer` (384 tokens, MSA depth 249): **now runs end-to-end on the Mac (~28 s)**
+  after fixing the AtomEncoder `z_to_p_trans` einsum OOM (commit `1f17753`) — the earlier
+  ~28 GB single-buffer allocation is gone. A matched-noise quality comparison for it is not
+  yet computed.
+- `examples/ligand.yaml` (846 tokens): larger still; not yet re-tested since the fix (may
+  hit other size limits).
+- Physical iPhone 15 Pro benchmark: done for small proteins (see `validation/device/`).
 
 The release gate is an aligned all-atom RMSD <= 2.0 A and lDDT >= 0.90.

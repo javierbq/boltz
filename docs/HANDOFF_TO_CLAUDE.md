@@ -43,7 +43,9 @@ Last updated: 2026-07-21
 
 **All milestones (Tasks 1–11) complete.** The int8 MLX Swift port is numerically faithful (boundary r≥0.9997), structurally validated (passes the 2.0 Å/0.9 gate at adequate diffusion steps; fp16 not required), and benchmarked on the iPhone 15 Pro (~13 s / ~1.15 GB for a 20-step prot_no_msa prediction). Nothing pushed / no PR opened.
 
-**Remaining future work (not milestones):** memory optimization / chunking for large proteins (>~384 tok OOMs against MLX's 22.6 GB single-buffer cap) to unblock the ligand + MSA-monomer end-to-end cases; then push / open a PR.
+**Large-protein OOM — root-caused + fixed (`1f17753`).** The 384-token OOM was NOT the triangle multiplication (MLX fuses that einsum fine). It was the AtomEncoder `z_to_p_trans` 3-way einsum `bijd,bwki,bwlj->bwkld`: MLX's path optimizer picked an order that materialized an `atoms*tokens^2*atom_z` intermediate (exactly 28 GB at 384 tok / 2976 atoms; 432 GB attempted at 192 tok in isolation — path flips with size, fine at ≤96). Fix: contract `i` then `j` in two einsums (`AtomEncoder.swift`), peaks at a few MB, numerically identical (boundary parity unchanged, atom enc/dec bias r=0.99987). **Full end-to-end at 384 tok / 2976 atoms now runs locally (~28 s).** Diagnosis + fix validation live in `tests/BoltzMLXTests/TriangleMemoryTests.swift` (config-gated via `~/.artifacts-boltz-boundary/trimem.json`).
+
+**Remaining future work (not milestones):** re-test the even larger 846-token ligand end-to-end (may hit other size limits — untested since the atom-encoder fix); on-device benchmark at larger sizes; then push / open a PR. General lesson: prefer explicit two-step contractions over 3-way `MLX.einsum` on the hot path — MLX's path choice is size-dependent and can be catastrophic.
 
 This document is the handoff for continuing the Boltz-2 structure-inference port to native MLX Swift. It distinguishes code that is committed from code that only exists in the working tree and, most importantly, distinguishes build/unit-test progress from scientific parity validation.
 

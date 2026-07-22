@@ -39,9 +39,10 @@ iPhone 15 Pro's 8 GB budget.
   jetsam budget.
 - Consistent with the Mac proxy (~1.66 GB peak footprint for the same input); the device
   MLX-tracked peak (1.15 GB) is the GPU/unified allocation high-water mark.
-- Larger proteins scale ~N² and hit MLX's 22.6 GB single-buffer limit around 384 tokens
-  (see `validation/quality/report.md`); on-device large-complex support needs the memory
-  optimization / chunking work.
+- Memory/time rise steeply with token count. A 384-token protein previously OOM'd (a
+  28 GB single Metal buffer in the AtomEncoder einsum); that is fixed (commit `1f17753`,
+  now ~28 s end-to-end on the Mac). On-device benchmarking at those larger sizes is still
+  to be done.
 
 ## Reproduce
 
