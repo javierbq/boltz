@@ -91,13 +91,28 @@ enum BenchmarkRunner {
     }
     guard let modelDir else {
       log.error("bench-all: no model found under \(docs.path, privacy: .public)")
-      try? write(["status": "error", "message": "no model"], to: docs.appending(path: "results_all.json"))
+      try? write(
+        ["status": "error", "message": "no model"],
+        to: docs.appending(path: "results_all.json"))
       return
     }
     featureDirs = featureDirs.filter { $0 != modelDir }
     do {
-      let predictor = try BoltzPredictor(modelDirectory: modelDir)
+      // Raise the provisional input cap so large proteins run; keep the device-tuned
+      // memory/cache limits (defaults) so MLX still evicts to avoid jetsam.
+      let planner = MemoryPlanner(
+        limits: BoltzInputLimits(maximumTokens: 8192, maximumAtoms: 65536, maximumMSADepth: 8192))
+      let predictor = try BoltzPredictor(modelDirectory: modelDir, memoryPlanner: planner)
       var runs: [[String: Any]] = []
+      let resultsURL = docs.appending(path: "results_all.json")
+      func flush() {
+        let payload: [String: Any] = [
+          "device": deviceModel(),
+          "os_version": ProcessInfo.processInfo.operatingSystemVersionString,
+          "runs": runs.sorted { ($0["tokens"] as? Int ?? 0) < ($1["tokens"] as? Int ?? 0) },
+        ]
+        try? write(payload, to: resultsURL)
+      }
       for featureDir in featureDirs {
         await predictor.resetPeakMemory()
         do {
@@ -125,15 +140,12 @@ enum BenchmarkRunner {
             "name": featureDir.lastPathComponent, "status": "error",
             "message": error.localizedDescription,
           ])
-          log.error("bench-all \(featureDir.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)")
+          let name = featureDir.lastPathComponent
+          let message = error.localizedDescription
+          log.error("bench-all \(name, privacy: .public): \(message, privacy: .public)")
         }
+        flush()  // incremental: partial results survive a jetsam kill on a larger protein
       }
-      let payload: [String: Any] = [
-        "device": deviceModel(),
-        "os_version": ProcessInfo.processInfo.operatingSystemVersionString,
-        "runs": runs.sorted { ($0["tokens"] as? Int ?? 0) < ($1["tokens"] as? Int ?? 0) },
-      ]
-      try write(payload, to: docs.appending(path: "results_all.json"))
       log.info("BENCH_ALL_DONE")
     } catch {
       try? write(
@@ -172,7 +184,10 @@ enum BenchmarkRunner {
     var systemInfo = utsname()
     uname(&systemInfo)
     let mirror = Mirror(reflecting: systemInfo.machine)
-    return mirror.children.compactMap { ($0.value as? Int8).flatMap { $0 == 0 ? nil : Character(UnicodeScalar(UInt8($0))) } }
-      .map(String.init).joined()
+    let characters = mirror.children.compactMap { child -> Character? in
+      guard let byte = child.value as? Int8, byte != 0 else { return nil }
+      return Character(UnicodeScalar(UInt8(byte)))
+    }
+    return String(characters)
   }
 }
