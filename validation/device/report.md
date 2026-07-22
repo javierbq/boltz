@@ -48,3 +48,19 @@ iPhone 15 Pro's 8 GB budget.
 
 See `examples/BoltzMLXDemo/DEVICE_BENCHMARK.md` (build+sign+install, push artifacts to
 `Documents/model` + `Documents/features`, launch, read `Documents/result.json`).
+
+## Mac size-scaling (post OOM-fix, no-MSA, 20 steps, model loaded once)
+
+| Tokens | Atoms | Wall-clock | MLX peak |
+| ---: | ---: | ---: | ---: |
+| 40 | 320 | 2.0 s | 0.60 GB |
+| 80 | 623 | 2.4 s | 1.30 GB |
+| 115 | 889 | 2.7 s | 2.17 GB |
+| 200 | 1531 | 7.0 s | 3.47 GB |
+| 300 | 2295 | 16.4 s | 4.63 GB |
+| 384 | 2961 | 27.2 s | 6.84 GB |
+
+Raw: `validation/device/mac_scaling.json`. These use a 256 MB MLX cache limit (higher than
+the device default of 64 MB), so peaks run a bit above what the device reports for the same
+input (e.g. Mac 2.17 GB vs device 1.43 GB at 115 tokens). Memory grows ~N², runtime
+super-linearly; 384 tokens peaks at ~6.8 GB on the Mac.

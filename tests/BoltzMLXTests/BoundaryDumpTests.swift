@@ -100,6 +100,51 @@ final class BoundaryDumpTests: XCTestCase {
       url: URL(fileURLWithPath: scoreOut))
   }
 
+  /// Local (Mac) size-scaling benchmark. Reads "benchList" (comma-separated feature
+  /// dirs) and "benchOut" from the boundary config, loads the model once, and runs
+  /// each bundle with the MLX peak reset per protein. Writes a JSON array.
+  func testBenchLocal() async throws {
+    let configURL = FileManager.default.homeDirectoryForCurrentUser
+      .appending(path: ".artifacts-boltz-boundary/config.json")
+    guard let data = try? Data(contentsOf: configURL),
+      let json = try? JSONSerialization.jsonObject(with: data) as? [String: String],
+      let model = json["model"], let list = json["benchList"], let out = json["benchOut"]
+    else { throw XCTSkip("no benchList/benchOut in config") }
+
+    // Raise the provisional input cap so the size sweep can exercise large proteins.
+    let planner = MemoryPlanner(
+      limits: BoltzInputLimits(maximumTokens: 8192, maximumAtoms: 65536, maximumMSADepth: 8192),
+      memoryLimit: 40 * 1_024 * 1_024 * 1_024,
+      cacheLimit: 256 * 1_024 * 1_024)
+    let predictor = try BoltzPredictor(
+      modelDirectory: URL(fileURLWithPath: model), memoryPlanner: planner)
+    var runs: [[String: Any]] = []
+    for path in list.split(separator: ",").map(String.init) {
+      await predictor.resetPeakMemory()
+      let bundle = try FeatureBundle.load(from: URL(fileURLWithPath: path))
+      let clock = ContinuousClock()
+      let start = clock.now
+      let result = try await predictor.predict(features: bundle)
+      let elapsed = start.duration(to: clock.now)
+      let seconds =
+        Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
+      let snapshot = await predictor.memorySnapshot()
+      let entry: [String: Any] = [
+        "name": URL(fileURLWithPath: path).lastPathComponent,
+        "tokens": bundle.metadata.tokenCount,
+        "atoms": result.coordinates.count,
+        "elapsed_seconds": seconds,
+        "mlx_peak_bytes": snapshot.peakMemory,
+      ]
+      runs.append(entry)
+      print("BENCHLOCAL \(entry)")
+    }
+    let payload = try JSONSerialization.data(
+      withJSONObject: runs.sorted { ($0["tokens"] as? Int ?? 0) < ($1["tokens"] as? Int ?? 0) },
+      options: [.prettyPrinted, .sortedKeys])
+    try payload.write(to: URL(fileURLWithPath: out))
+  }
+
   func testSampleFixedNoise() throws {
     guard let config = boundaryConfig() else {
       throw XCTSkip("no boundary config; write config.json")
