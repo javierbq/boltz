@@ -39,7 +39,11 @@ Last updated: 2026-07-21
 
 **Task 10 (iPhone 15 Pro benchmark) — DONE.** Signed with the user's personal team (VT99UQUQ89), installed over cable, artifacts pushed into `Documents/model` + `Documents/features` via `devicectl`, launched, `result.json` read back. **Result (prot_no_msa, 117 tok / 899 atoms, recycling 0 / 20 diffusion steps): 12.98 s wall-clock, ~1.15 GB MLX peak, ~678 MB process footprint — comfortably within the 8 GB device.** See `validation/device/report.md` + `prot_no_msa_iphone15pro.json`. Harness: `examples/BoltzMLXDemo/BenchmarkRunner.swift` (content-scans `Documents/` for model.safetensors/features.safetensors); runbook `examples/BoltzMLXDemo/DEVICE_BENCHMARK.md`. Note: `devicectl copy to` only writes inside `Documents/` and flattens folder contents — push each artifact to its own `Documents/<name>` subdir. Signing needs an Apple ID in Xcode → Accounts (user did this).
 
-**Still open:** memory-optimize/chunk for large proteins (unblocks ligand + MSA-monomer e2e); run `scripts/validate_mlx_port.sh` + final docs (Task 11).
+**Task 11 (validation + final docs) — DONE.** `scripts/validate_mlx_port.sh` is executable and green end-to-end: exporter pytest + ruff, Swift strict format-lint, 22 macOS tests (`-scheme BoltzMLX-Package`, boundary dumps skipped), `BoltzMLXCLI` build, iOS-simulator demo build, and a quality-report gate that fails if `validation/quality/report.json` is still `not_run`. (Fixed from the original: durable `~/.venvs/boltz-mlx` python, correct `-Package` scheme.)
+
+**All milestones (Tasks 1–11) complete.** The int8 MLX Swift port is numerically faithful (boundary r≥0.9997), structurally validated (passes the 2.0 Å/0.9 gate at adequate diffusion steps; fp16 not required), and benchmarked on the iPhone 15 Pro (~13 s / ~1.15 GB for a 20-step prot_no_msa prediction). Nothing pushed / no PR opened.
+
+**Remaining future work (not milestones):** memory optimization / chunking for large proteins (>~384 tok OOMs against MLX's 22.6 GB single-buffer cap) to unblock the ligand + MSA-monomer end-to-end cases; then push / open a PR.
 
 This document is the handoff for continuing the Boltz-2 structure-inference port to native MLX Swift. It distinguishes code that is committed from code that only exists in the working tree and, most importantly, distinguishes build/unit-test progress from scientific parity validation.
 
