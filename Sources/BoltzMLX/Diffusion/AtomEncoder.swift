@@ -146,14 +146,13 @@ public struct AtomEncoder {
         atomToToken.shape[2]
       )
       let tokenKeys = windowing.toKeys(atomToToken)
-      p =
-        p
-        + MLX.einsum(
-          "bijd,bwki,bwlj->bwkld",
-          pairToAtom(pairNorm(pair.asType(.float32))),
-          tokenQueries,
-          tokenKeys
-        )
+      // Contract the two token indices sequentially (i, then j). A single 3-way
+      // einsum lets MLX pick a contraction order that materializes an
+      // atoms*tokens^2 intermediate (28 GB at 384 tokens) and OOMs; the two-step
+      // form peaks at a few MB and is numerically identical.
+      let atomPair = pairToAtom(pairNorm(pair.asType(.float32)))
+      let queryContracted = MLX.einsum("bijd,bwki->bwkjd", atomPair, tokenQueries)
+      p = p + MLX.einsum("bwkjd,bwlj->bwkld", queryContracted, tokenKeys)
     }
 
     // c_to_p_trans_q / c_to_p_trans_k are Sequential(ReLU, Linear) in Boltz; the
