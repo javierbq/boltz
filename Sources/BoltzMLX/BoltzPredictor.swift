@@ -56,6 +56,12 @@ public actor BoltzPredictor {
     Memory.snapshot()
   }
 
+  /// Resets the MLX peak-memory high-water mark so a subsequent prediction can be
+  /// measured independently (used by the multi-size on-device benchmark).
+  public func resetPeakMemory() {
+    GPU.resetPeakMemory()
+  }
+
   private func structure(
     coordinates: MLXArray,
     atomMask: MLXArray

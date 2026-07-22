@@ -72,6 +72,77 @@ enum BenchmarkRunner {
     }
   }
 
+  /// Multi-size benchmark: run the model against every feature bundle found under
+  /// Documents/ and write Documents/results_all.json (one entry per protein, sorted
+  /// by token count). Peak memory is reset per protein for an independent reading.
+  static func runAll() async {
+    let fm = FileManager.default
+    let docs = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    let entries = ((try? fm.contentsOfDirectory(at: docs, includingPropertiesForKeys: nil)) ?? [])
+    var modelDir: URL?
+    var featureDirs: [URL] = []
+    for entry in entries + [docs] {
+      if modelDir == nil, fm.fileExists(atPath: entry.appending(path: "model.safetensors").path) {
+        modelDir = entry
+      }
+      if fm.fileExists(atPath: entry.appending(path: "features.safetensors").path) {
+        featureDirs.append(entry)
+      }
+    }
+    guard let modelDir else {
+      log.error("bench-all: no model found under \(docs.path, privacy: .public)")
+      try? write(["status": "error", "message": "no model"], to: docs.appending(path: "results_all.json"))
+      return
+    }
+    featureDirs = featureDirs.filter { $0 != modelDir }
+    do {
+      let predictor = try BoltzPredictor(modelDirectory: modelDir)
+      var runs: [[String: Any]] = []
+      for featureDir in featureDirs {
+        await predictor.resetPeakMemory()
+        do {
+          let bundle = try FeatureBundle.load(from: featureDir)
+          let clock = ContinuousClock()
+          let start = clock.now
+          let result = try await predictor.predict(features: bundle)
+          let elapsed = start.duration(to: clock.now)
+          let seconds =
+            Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
+          let snapshot = await predictor.memorySnapshot()
+          let entry: [String: Any] = [
+            "name": featureDir.lastPathComponent,
+            "status": "ok",
+            "tokens": bundle.metadata.tokenCount,
+            "atoms": result.coordinates.count,
+            "elapsed_seconds": seconds,
+            "mlx_peak_bytes": snapshot.peakMemory,
+            "phys_footprint_bytes": Int(physFootprintBytes()),
+          ]
+          runs.append(entry)
+          log.info("BENCH_ONE \(json(entry), privacy: .public)")
+        } catch {
+          runs.append([
+            "name": featureDir.lastPathComponent, "status": "error",
+            "message": error.localizedDescription,
+          ])
+          log.error("bench-all \(featureDir.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        }
+      }
+      let payload: [String: Any] = [
+        "device": deviceModel(),
+        "os_version": ProcessInfo.processInfo.operatingSystemVersionString,
+        "runs": runs.sorted { ($0["tokens"] as? Int ?? 0) < ($1["tokens"] as? Int ?? 0) },
+      ]
+      try write(payload, to: docs.appending(path: "results_all.json"))
+      log.info("BENCH_ALL_DONE")
+    } catch {
+      try? write(
+        ["status": "error", "message": error.localizedDescription],
+        to: docs.appending(path: "results_all.json"))
+      log.error("bench-all setup: \(error.localizedDescription, privacy: .public)")
+    }
+  }
+
   private static func write(_ payload: [String: Any], to url: URL) throws {
     let data = try JSONSerialization.data(
       withJSONObject: payload, options: [.prettyPrinted, .sortedKeys])
