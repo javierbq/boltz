@@ -33,6 +33,9 @@ struct PredictionView: View {
           } else {
             Button("Predict structure") { model.predict() }
               .disabled(model.modelURL == nil || model.featureURL == nil)
+            if model.hasBundledArtifacts {
+              Button("Run on-device test (bundled weights)") { model.runBundled() }
+            }
           }
         }
       }

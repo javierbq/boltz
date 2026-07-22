@@ -54,6 +54,44 @@ final class PredictionViewModel: ObservableObject {
   func cancel() {
     predictionTask?.cancel()
   }
+
+  /// True when a model + feature bundle have been pushed into the app's Documents
+  /// (e.g. via `devicectl`), so an on-device test can run without the file picker.
+  var hasBundledArtifacts: Bool { Self.discoverBundledArtifacts() != nil }
+
+  /// Run a prediction directly on artifacts found in the app's own Documents
+  /// (no security-scoped file picker needed).
+  func runBundled() {
+    guard let (bundledModel, bundledFeatures) = Self.discoverBundledArtifacts() else {
+      phase = "No bundled model/features found in Documents."
+      return
+    }
+    modelURL = bundledModel
+    featureURL = bundledFeatures
+    predict()
+  }
+
+  /// Locate a model dir (contains model.safetensors) and feature dir (contains
+  /// features.safetensors) under Documents or its immediate subdirectories.
+  static func discoverBundledArtifacts() -> (model: URL, features: URL)? {
+    let fm = FileManager.default
+    let docs = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    let entries = (try? fm.contentsOfDirectory(at: docs, includingPropertiesForKeys: nil)) ?? []
+    var model: URL?
+    var features: URL?
+    for candidate in entries + [docs] {
+      if model == nil, fm.fileExists(atPath: candidate.appending(path: "model.safetensors").path) {
+        model = candidate
+      }
+      if features == nil,
+        fm.fileExists(atPath: candidate.appending(path: "features.safetensors").path)
+      {
+        features = candidate
+      }
+    }
+    guard let model, let features else { return nil }
+    return (model, features)
+  }
 }
 
 private extension Duration {

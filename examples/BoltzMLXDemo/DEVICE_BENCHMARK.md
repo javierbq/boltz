@@ -1,9 +1,20 @@
 # On-device benchmark (iPhone 15 Pro)
 
-`BenchmarkRunner` runs one prediction automatically at launch **iff**
-`Documents/bench/model` and `Documents/bench/features` exist in the app container,
-then writes `Documents/bench/result.json` and an os_log line `BENCH_RESULT …`
-(peak memory + wall time + atom/token counts). No document-picker interaction.
+Two ways to run on device once the int8 model + a feature bundle are pushed into the app
+container under `Documents/model` and `Documents/features` (each folder must contain its
+own `*.safetensors` + manifests — `devicectl` flattens folder contents, so push to
+per-artifact subdirs):
+
+- **Interactive (default build):** launch the app and tap **"Run on-device test (bundled
+  weights)"**. It runs the prediction on the pushed artifacts and shows live Phase / Tokens
+  / Output atoms / Elapsed / MLX peak in the UI. The pushed folders are also visible in
+  **Files → On My iPhone → BoltzMLXDemo** (UIFileSharingEnabled), so the "Predict structure"
+  document-picker flow works too.
+- **Headless:** `BenchmarkRunner.runIfRequested()` (in `BenchmarkRunner.swift`) scans
+  `Documents/` for `model.safetensors`/`features.safetensors`, runs one prediction, and
+  writes `Documents/result.json` (peak memory, phys_footprint, wall time, counts). It is no
+  longer auto-invoked at launch (to avoid colliding with the interactive button); call it
+  from a launch hook / launch argument when automating.
 
 ## One-time prerequisite (requires your credentials — cannot be automated)
 
