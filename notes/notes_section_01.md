@@ -111,6 +111,7 @@ SVD) that MLX avoids.
 - [Mac scaling data](assets/1/mac_scaling.json)
 - [iPhone scaling data](assets/1/iphone_scaling.json)
 - [PyTorch-MPS scaling data](assets/1/pt_mps_scaling.json)
+- [int8-vs-fp32 superposition RMSD](assets/1/rmsd_int8_vs_fp32.json)
 - [int8-vs-fp32 quality report](assets/1/quality_report.json)
 
 ---
