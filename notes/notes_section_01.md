@@ -57,22 +57,30 @@ xcrun devicectl device process launch --environment-variables '{"BENCH_ALL":"1"}
 (A single *cold* iPhone run including model load was 12.98 s. On-device 200/300/384 did not
 complete — the app suspends during the longer runs when not kept foreground.)
 
-**MLX int8 vs PyTorch-MPS fp32 (same Mac, model loaded once, 20 steps):**
+**MLX int8 vs PyTorch fp32 (same Mac, model loaded once, 20 steps):**
 
-| Protein | Tokens | MLX int8 | PyTorch fp32 (MPS) | Speedup |
-|---|---:|---:|---:|---:|
-| prot040 | 40 | 1.98 s | 6.29 s | 3.2× |
-| prot080 | 80 | 2.41 s | 5.33 s | 2.2× |
-| prot115 | 115 | 2.72 s | 4.76 s | 1.8× |
-| prot200 | 200 | 7.00 s | 10.85 s | 1.6× |
-| prot300 | 300 | 16.39 s | 22.77 s | 1.4× |
-| prot384 | 384 | 27.21 s | 32.78 s | 1.2× |
+| Protein | Tokens | MLX int8 | PyTorch fp32 (MPS) | Speedup | RMSD vs fp32 |
+|---|---:|---:|---:|---:|---:|
+| prot040 | 40 | 1.98 s | 6.29 s | 3.2× | 0.22 Å |
+| prot080 | 80 | 2.41 s | 5.33 s | 2.2× | 0.51 Å |
+| prot115 | 115 | 2.72 s | 4.76 s | 1.8× | 0.92 Å |
+| prot200 | 200 | 7.00 s | 10.85 s | 1.6× | 0.93 Å |
+| prot300 | 300 | 16.39 s | 22.77 s | 1.4× | 1.82 Å |
+| prot384 | 384 | 27.21 s | 32.78 s | 1.2× | 0.99 Å |
 
-Caveats: MLX is **int8**, PyTorch is **fp32** (precision differs — part of MLX's edge is
-cheaper 8-bit matmuls). PyTorch-MPS falls back to CPU for `linalg_svd` (the rigid-align
-step, once per diffusion step). Small-protein times are overhead-dominated (the first MPS
-forward carries warmup, inflating prot040); large proteins are compute-bound. Both exclude
-the one-time model load.
+**RMSD** = all-atom Kabsch superposition of the MLX-int8 output onto the PyTorch-fp32
+output over resolved atoms, under **matched noise** (identical injected initial/step noise
++ identity augmentation on both, 20 steps). Sub-Ångström for 5 of 6, all under the 2.0 Å
+release gate — the int8 network reproduces the fp32 structure closely. The non-monotonic
+prot300 (1.82 Å) reflects trajectory sensitivity on these under-determined no-MSA targets
+rather than a size trend (cf. `prot_no_msa` earlier: 3.19 Å at 20 steps but 0.64 Å at 50).
+
+Speed caveats: MLX is **int8**, PyTorch is **fp32** (part of MLX's edge is cheaper 8-bit
+matmuls). PyTorch-MPS falls back to CPU for `linalg_svd` (the rigid-align step, once per
+diffusion step). Small-protein times are overhead-dominated (the first MPS forward carries
+warmup, inflating prot040); large proteins are compute-bound. Both exclude the one-time
+model load. (The MPS and CPU fp32 references are numerically equivalent, so the RMSD column
+applies to either fp32 backend.)
 
 **Large-protein OOM fix (`1f17753`):** AtomEncoder `z_to_p_trans` 3-way einsum
 `bijd,bwki,bwlj->bwkld` let MLX materialize an `atoms × tokens² × atom_z` intermediate
